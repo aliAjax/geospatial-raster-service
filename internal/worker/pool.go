@@ -57,6 +57,10 @@ func (p *Pool) run(ctx context.Context, id raster.JobID, index int) {
 	if err != nil {
 		return
 	}
+	if j.Status != job.Running {
+		p.logger.Info("job skipped", "worker", index, "job_id", id, "status", j.Status)
+		return
+	}
 	p.logger.Info("job started", "worker", index, "job_id", id, "type", j.Type)
 	for i := 0; i <= 20; i++ {
 		select {
@@ -64,12 +68,28 @@ func (p *Pool) run(ctx context.Context, id raster.JobID, index int) {
 			return
 		case <-time.After(10 * time.Millisecond):
 		}
-		j.Progress = float64(i) / 20
-		_ = p.svc.Jobs.Update(ctx, j)
-		j.Version++
+		cur, err := p.svc.Jobs.Get(ctx, id)
+		if err != nil || cur.Status != job.Running {
+			p.logger.Info("job aborted", "job_id", id, "status", cur.Status)
+			return
+		}
+		cur.Progress = float64(i) / 20
+		if err := p.svc.Jobs.Update(ctx, cur); err != nil {
+			return
+		}
 	}
-	cur, _ := p.svc.Jobs.Get(ctx, id)
-	cur.Status = job.Succeeded
+	cur, err := p.svc.Jobs.Get(ctx, id)
+	if err != nil {
+		return
+	}
+	if cur.Status != job.Running {
+		p.logger.Info("job not marked succeeded", "job_id", id, "status", cur.Status)
+		return
+	}
+	if err := cur.Transition(job.Succeeded); err != nil {
+		p.logger.Info("job could not transition to succeeded", "job_id", id, "status", cur.Status, "error", err)
+		return
+	}
 	cur.Progress = 1
 	_ = p.svc.Jobs.Update(ctx, cur)
 	p.logger.Info("job completed", "job_id", id)

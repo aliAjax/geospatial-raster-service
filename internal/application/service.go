@@ -54,6 +54,9 @@ func (s *Service) CreateJob(ctx context.Context, j job.Job) error {
 	return s.Jobs.Create(ctx, j)
 }
 func (s *Service) StartJob(ctx context.Context, id raster.JobID) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	j, err := s.Jobs.Get(ctx, id)
 	if err != nil {
 		return err
@@ -68,6 +71,11 @@ func (s *Service) StartJob(ctx context.Context, id raster.JobID) error {
 	case s.JobsQueue <- id:
 		return nil
 	case <-ctx.Done():
+		revert, _ := s.Jobs.Get(ctx, id)
+		if revert.Status == job.Running {
+			revert.Status = job.Planned
+			_ = s.Jobs.Update(ctx, revert)
+		}
 		return ctx.Err()
 	}
 }

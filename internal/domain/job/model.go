@@ -50,9 +50,17 @@ func (j Job) Validate() error {
 	}
 	return nil
 }
+var allowedTransitions = map[Status]map[Status]struct{}{
+	Planned:  {Running: {}, Cancelled: {}},
+	Running:  {Succeeded: {}, Failed: {}, Cancelled: {}},
+	Succeeded: {},
+	Failed:   {},
+	Cancelled: {},
+}
+
 func (j *Job) Transition(s Status) error {
-	if j.Status == Cancelled || j.Status == Succeeded || j.Status == Failed {
-		return fmt.Errorf("terminal job cannot transition")
+	if _, ok := allowedTransitions[j.Status][s]; !ok {
+		return fmt.Errorf("invalid transition %s -> %s", j.Status, s)
 	}
 	j.Status = s
 	j.UpdatedAt = time.Now().UTC()
