@@ -2,9 +2,14 @@ package repository
 
 import (
 	"context"
+	"errors"
 	"example.com/georaster/internal/domain/job"
 	"example.com/georaster/internal/domain/raster"
 )
+
+// ErrJobNotFound is returned when a job lookup finds no record.
+// Callers should detect it via errors.Is, not string matching.
+var ErrJobNotFound = errors.New("job not found")
 
 type DatasetRepository interface {
 	Create(context.Context, raster.Dataset) error

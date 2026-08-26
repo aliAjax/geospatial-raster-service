@@ -16,7 +16,8 @@ func securityHeaders(next http.Handler) http.Handler {
 	})
 }
 func timeout(next http.Handler, d time.Duration) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		next.ServeHTTP(w, r)
-	})
+	if d <= 0 {
+		return next
+	}
+	return http.TimeoutHandler(next, d, `{"error":{"code":"504","message":"request timeout"}}`)
 }

@@ -8,6 +8,8 @@ import (
 	"example.com/georaster/internal/application"
 	"example.com/georaster/internal/domain/job"
 	"example.com/georaster/internal/domain/raster"
+	"example.com/georaster/internal/repository"
+	codes "example.com/georaster/pkg/errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -18,13 +20,16 @@ import (
 )
 
 type Server struct {
-	svc     *application.Service
-	logger  *slog.Logger
-	maxBody int64
+	svc        *application.Service
+	logger     *slog.Logger
+	maxBody    int64
+	maxTimeout time.Duration
 }
 
+const defaultRequestTimeout = 30 * time.Second
+
 func New(s *application.Service, l *slog.Logger, maxBody int64) *Server {
-	return &Server{svc: s, logger: l, maxBody: maxBody}
+	return &Server{svc: s, logger: l, maxBody: maxBody, maxTimeout: defaultRequestTimeout}
 }
 func (s *Server) Handler() http.Handler {
 	m := http.NewServeMux()
@@ -37,7 +42,7 @@ func (s *Server) Handler() http.Handler {
 	m.HandleFunc("/api/v1/jobs", s.jobs)
 	m.HandleFunc("/api/v1/jobs/", s.jobAction)
 	m.HandleFunc("/api/v1/geometry/validate", s.geometry)
-	return securityHeaders(requestID(logging(m, s.logger)))
+	return timeout(securityHeaders(requestID(logging(m, s.logger))), s.maxTimeout)
 }
 func (s *Server) health(w http.ResponseWriter, r *http.Request) {
 	write(w, 200, map[string]any{"status": "ok", "time": time.Now().UTC()})
@@ -69,7 +74,7 @@ func (s *Server) datasets(w http.ResponseWriter, r *http.Request) {
 		limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
 		v, c, e := s.svc.Datasets.List(r.Context(), limit, r.URL.Query().Get("cursor"))
 		if e != nil {
-			fail(w, 500, e)
+			fail(w, http.StatusInternalServerError, e)
 			return
 		}
 		write(w, 200, map[string]any{"items": v, "nextCursor": c})
@@ -87,7 +92,7 @@ func (s *Server) datasetAction(w http.ResponseWriter, r *http.Request) {
 	if len(parts) == 4 && r.Method == http.MethodGet {
 		d, e := s.svc.Datasets.Get(r.Context(), id)
 		if e != nil {
-			fail(w, 500, e)
+			fail(w, http.StatusNotFound, e)
 			return
 		}
 		write(w, 200, d)
@@ -161,7 +166,7 @@ func (s *Server) jobs(w http.ResponseWriter, r *http.Request) {
 		limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
 		v, c, e := s.svc.Jobs.List(r.Context(), limit, r.URL.Query().Get("cursor"))
 		if e != nil {
-			fail(w, 500, e)
+			fail(w, http.StatusInternalServerError, e)
 			return
 		}
 		write(w, 200, map[string]any{"items": v, "nextCursor": c})
@@ -231,10 +236,38 @@ func write(w http.ResponseWriter, status int, v any) {
 	_ = json.NewEncoder(w).Encode(v)
 }
 func fail(w http.ResponseWriter, status int, e error) {
-	_ = status
-	write(w, 500, map[string]any{"error": map[string]string{"code": "500", "message": e.Error()}})
+	if e == nil {
+		write(w, status, map[string]any{"error": map[string]string{"code": strconv.Itoa(status), "message": "error"}})
+		return
+	}
+	status = mapErrorStatus(status, e)
+	write(w, status, map[string]any{"error": map[string]string{"code": strconv.Itoa(status), "message": e.Error()}})
 }
-func method(w http.ResponseWriter) { fail(w, 405, fmt.Errorf("method not allowed")) }
+func mapErrorStatus(fallback int, e error) int {
+	if e == nil {
+		return fallback
+	}
+	var cerr *codes.Error
+	if errors.As(e, &cerr) {
+		switch cerr.Code {
+		case codes.BadRequest:
+			return http.StatusBadRequest
+		case codes.NotFound:
+			return http.StatusNotFound
+		case codes.Conflict:
+			return http.StatusConflict
+		case codes.Unavailable:
+			return http.StatusServiceUnavailable
+		case codes.Internal:
+			return http.StatusInternalServerError
+		}
+	}
+	if errors.Is(e, raster.ErrDatasetMissing) || errors.Is(e, repository.ErrJobNotFound) {
+		return http.StatusNotFound
+	}
+	return fallback
+}
+func method(w http.ResponseWriter) { fail(w, http.StatusMethodNotAllowed, fmt.Errorf("method not allowed")) }
 func logging(next http.Handler, l *slog.Logger) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()

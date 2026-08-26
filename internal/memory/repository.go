@@ -4,6 +4,7 @@ import (
 	"context"
 	"example.com/georaster/internal/domain/job"
 	"example.com/georaster/internal/domain/raster"
+	"example.com/georaster/internal/repository"
 	"fmt"
 	"sort"
 	"sync"
@@ -73,7 +74,7 @@ func (s *Store) GetJob(ctx context.Context, id raster.JobID) (job.Job, error) {
 	defer s.mu.RUnlock()
 	j, ok := s.jobs[id]
 	if !ok {
-		return job.Job{}, fmt.Errorf("job not found")
+		return job.Job{}, fmt.Errorf("%w: %s", repository.ErrJobNotFound, id)
 	}
 	return j, nil
 }
@@ -82,7 +83,7 @@ func (s *Store) UpdateJob(ctx context.Context, j job.Job) error {
 	defer s.mu.Unlock()
 	old, ok := s.jobs[j.ID]
 	if !ok {
-		return fmt.Errorf("job not found")
+		return fmt.Errorf("%w: %s", repository.ErrJobNotFound, j.ID)
 	}
 	if old.Version != j.Version {
 		return fmt.Errorf("optimistic lock conflict")
