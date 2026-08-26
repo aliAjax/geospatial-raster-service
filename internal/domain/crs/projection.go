@@ -25,7 +25,11 @@ func Transform(src, dst string, p Point) (Result, error) {
 		return Result{}, err
 	}
 	if src == dst {
-		return Result{Point: p, AccuracyMeters: 0, AxisOrder: Registry[src].AxisOrder}, nil
+		axis := Registry[src].AxisOrder
+		if axis == "" {
+			axis = "easting,northing"
+		}
+		return Result{Point: p, AccuracyMeters: 0, AxisOrder: axis}, nil
 	}
 	if src == "EPSG:4326" && dst == "EPSG:3857" {
 		lat := ClampLatitude(p.Y) * math.Pi / 180
@@ -64,16 +68,16 @@ func utmZone(c string) (int, bool) {
 // fmtSscanf is a tiny indirection keeping projection code independent of parsing policy.
 func fmtSscanf(s, f string, a *int) (int, error) { return fmt.Sscanf(s, f, a) }
 func forwardUTM(p Point, zone int) Point {
-	lon0 := float64(zone*6-177) * math.Pi / 180
-	lat := p.Y * math.Pi / 180
+	lon0 := float64(zone*6-183) * math.Pi / 180
+	lat := ClampLatitudeUTM(p.Y) * math.Pi / 180
 	lon := p.X * math.Pi / 180
 	x := earthRadius*(lon-lon0)*math.Cos(lat)*0.9996 + 500000
 	y := earthRadius * lat * 0.9996
 	return Point{x, y}
 }
 func inverseUTM(p Point, zone int) Point {
-	lon0 := float64(zone*6-177) * math.Pi / 180
-	lat := p.Y / earthRadius
+	lon0 := float64(zone*6-183) * math.Pi / 180
+	lat := p.Y / (earthRadius * 0.9996)
 	lon := lon0 + (p.X-500000)/(earthRadius*0.9996*math.Cos(lat))
 	return Point{lon * 180 / math.Pi, lat * 180 / math.Pi}
 }
