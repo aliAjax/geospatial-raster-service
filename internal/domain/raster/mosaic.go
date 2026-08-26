@@ -31,10 +31,15 @@ func Mosaic(ctx context.Context, inputs []MosaicInput, w Window) (MosaicOutput, 
 	}
 	out := make([]float64, width*height)
 	valid := make([]bool, len(out))
+	var conflicts uint64
+	seen := make(map[DatasetID]struct{})
+	sources := make([]DatasetID, 0, len(inputs))
 	for _, in := range inputs {
-		if in.Window.MaxX <= w.MinX || in.Window.MinX >= w.MaxX {
+		if in.Window.MaxX <= w.MinX || in.Window.MinX >= w.MaxX ||
+			in.Window.MaxY <= w.MinY || in.Window.MinY >= w.MaxY {
 			continue
 		}
+		contributed := false
 		for y := in.Window.MinY; y < in.Window.MaxY && y < w.MaxY; y++ {
 			for x := in.Window.MinX; x < in.Window.MaxX && x < w.MaxX; x++ {
 				select {
@@ -55,19 +60,21 @@ func Mosaic(ctx context.Context, inputs []MosaicInput, w Window) (MosaicOutput, 
 				oi := (y-w.MinY)*width + (x - w.MinX)
 				if valid[oi] {
 					if math.Abs(out[oi]-v) > 1e-9 {
-						result := MosaicOutput{Window: w, Values: out, Conflicts: 1}
-						result.Sources = append(result.Sources, in.ID)
-						return result, nil
+						conflicts++
 					}
+				} else {
+					out[oi] = v
+					valid[oi] = true
 				}
-				out[oi] = v
-				valid[oi] = true
+				contributed = true
+			}
+		}
+		if contributed {
+			if _, ok := seen[in.ID]; !ok {
+				seen[in.ID] = struct{}{}
+				sources = append(sources, in.ID)
 			}
 		}
 	}
-	sources := make([]DatasetID, 0, len(inputs))
-	for _, in := range inputs {
-		sources = append(sources, in.ID)
-	}
-	return MosaicOutput{Window: w, Values: out, Sources: sources}, nil
+	return MosaicOutput{Window: w, Values: out, Conflicts: conflicts, Sources: sources}, nil
 }

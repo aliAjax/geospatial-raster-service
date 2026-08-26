@@ -59,40 +59,74 @@ func Resample(ctx context.Context, src []float64, r ResampleRequest) (ResampleRe
 		for x := uint64(0); x < r.DstWidth; x++ {
 			sx := float64(x) * float64(r.SrcWidth) / float64(r.DstWidth)
 			sy := float64(y) * float64(r.SrcHeight) / float64(r.DstHeight)
-			v := 0.0
+			var v float64
+			var isNoData bool
 			switch r.Method {
 			case MethodNearest:
-				v = src[uint64(math.Min(float64(r.SrcWidth-1), math.Floor(sx)))+uint64(math.Min(float64(r.SrcHeight-1), math.Floor(sy)))*r.SrcWidth]
+				v, isNoData = nearest(src, r.SrcWidth, r.SrcHeight, sx, sy, r.NoData)
 			case MethodBilinear:
-				v = bilinear(src, r.SrcWidth, r.SrcHeight, sx, sy, r.NoData)
+				v, isNoData = bilinear(src, r.SrcWidth, r.SrcHeight, sx, sy, r.NoData)
 			default:
-				v = windowAverage(src, r.SrcWidth, r.SrcHeight, sx, sy, r)
+				v, isNoData = windowAverage(src, r.SrcWidth, r.SrcHeight, sx, sy, r)
 			}
-			if r.NoData != nil && v == *r.NoData {
+			if isNoData {
 				skipped++
+				v = *r.NoData
 			}
 			out[x+y*r.DstWidth] = v
 		}
 	}
 	return ResampleResult{Values: out, Width: r.DstWidth, Height: r.DstHeight, Skipped: skipped}, nil
 }
-func bilinear(src []float64, w, h uint64, x, y float64, noData *float64) float64 {
+func nearest(src []float64, w, h uint64, x, y float64, noData *float64) (float64, bool) {
+	cx := uint64(math.Min(float64(w-1), math.Floor(x)))
+	cy := uint64(math.Min(float64(h-1), math.Floor(y)))
+	v := src[cy*w+cx]
+	if noData != nil && v == *noData {
+		return v, true
+	}
+	return v, false
+}
+func bilinear(src []float64, w, h uint64, x, y float64, noData *float64) (float64, bool) {
 	x0 := uint64(math.Min(float64(w-1), math.Floor(x)))
 	y0 := uint64(math.Min(float64(h-1), math.Floor(y)))
 	x1 := uint64(math.Min(float64(w-1), float64(x0+1)))
 	y1 := uint64(math.Min(float64(h-1), float64(y0+1)))
-	q := []float64{src[y0*w+x0], src[y0*w+x1], src[y1*w+x0], src[y1*w+x1]}
+	q := [4]float64{src[y0*w+x0], src[y0*w+x1], src[y1*w+x0], src[y1*w+x1]}
 	if noData != nil {
-		for i, v := range q {
+		for _, v := range q {
 			if v == *noData {
-				q[i] = 0
+				return *noData, true
 			}
 		}
 	}
 	fx, fy := x-float64(x0), y-float64(y0)
-	return q[0]*(1-fx)*(1-fy) + q[1]*fx*(1-fy) + q[2]*(1-fx)*fy + q[3]*fx*fy
+	return q[0]*(1-fx)*(1-fy) + q[1]*fx*(1-fy) + q[2]*(1-fx)*fy + q[3]*fx*fy, false
 }
-func windowAverage(src []float64, w, h uint64, x, y float64, r ResampleRequest) float64 {
-	cx, cy := uint64(math.Min(float64(w-1), math.Floor(x))), uint64(math.Min(float64(h-1), math.Floor(y)))
-	return src[cy*w+cx]
+func windowAverage(src []float64, w, h uint64, x, y float64, r ResampleRequest) (float64, bool) {
+	xRatio := float64(r.SrcWidth) / float64(r.DstWidth)
+	yRatio := float64(r.SrcHeight) / float64(r.DstHeight)
+	x0 := uint64(math.Min(float64(w-1), math.Floor(x)))
+	y0 := uint64(math.Min(float64(h-1), math.Floor(y)))
+	x1 := uint64(math.Min(float64(w), math.Ceil(x+xRatio)))
+	y1 := uint64(math.Min(float64(h), math.Ceil(y+yRatio)))
+	if x1 <= x0 {
+		x1 = x0 + 1
+	}
+	if y1 <= y0 {
+		y1 = y0 + 1
+	}
+	sum := 0.0
+	count := 0
+	for j := y0; j < y1; j++ {
+		for i := x0; i < x1; i++ {
+			v := src[j*w+i]
+			if r.NoData != nil && v == *r.NoData {
+				return *r.NoData, true
+			}
+			sum += v
+			count++
+		}
+	}
+	return sum / float64(count), false
 }
