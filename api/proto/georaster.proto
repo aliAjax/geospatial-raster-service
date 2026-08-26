@@ -1,0 +1,10 @@
+syntax = "proto3";
+package georaster.v1;
+option go_package = "example.com/georaster/api/proto;georasterv1";
+service Raster { rpc ReadWindow(ReadWindowRequest) returns (ReadWindowResponse); rpc Transform(TransformRequest) returns (TransformResponse); rpc Plan(PlanRequest) returns (PlanResponse); }
+message ReadWindowRequest { string dataset_id=1; uint64 min_x=2; uint64 min_y=3; uint64 max_x=4; uint64 max_y=5; }
+message ReadWindowResponse { bytes data=1; string digest=2; }
+message TransformRequest { string source_crs=1; string target_crs=2; double x=3; double y=4; }
+message TransformResponse { double x=1; double y=2; double accuracy_meters=3; }
+message PlanRequest { string dataset_id=1; string type=2; }
+message PlanResponse { string job_id=1; }
