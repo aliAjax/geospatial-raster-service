@@ -1,0 +1,6 @@
+{
+  "project_intro": "基于 Go 实现的地理空间栅格处理服务项目，一款后端服务，完成 GeoTIFF/COG 安全元数据检查、GeoJSON 校验、WGS84/Web Mercator/UTM 投影转换与有界任务编排。",
+  "mode": "service",
+  "start": "go run ./cmd/georaster",
+  "ready_url": "http://127.0.0.1:8080/healthz"
+}
