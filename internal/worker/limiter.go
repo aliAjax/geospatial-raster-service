@@ -2,7 +2,6 @@ package worker
 
 import (
 	"context"
-	"fmt"
 	"time"
 )
 
@@ -19,7 +18,7 @@ func (l *Limiter) Acquire(ctx context.Context) error {
 	case l.tokens <- struct{}{}:
 		return nil
 	case <-ctx.Done():
-		return fmt.Errorf("acquire: %v", ctx.Err())
+		return ctx.Err()
 	}
 }
 func (l *Limiter) Release() {

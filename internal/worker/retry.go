@@ -2,6 +2,7 @@ package worker
 
 import (
 	"context"
+	"errors"
 	"math/rand"
 	"time"
 )
@@ -23,6 +24,9 @@ func (p RetryPolicy) Do(ctx context.Context, fn func(context.Context) error) err
 	}
 	var err error
 	for i := 0; i < p.MaxAttempts; i++ {
+		if err = ctx.Err(); err != nil {
+			return err
+		}
 		if err = fn(ctx); err == nil {
 			return nil
 		}
@@ -33,7 +37,10 @@ func (p RetryPolicy) Do(ctx context.Context, fn func(context.Context) error) err
 		delay += time.Duration(rand.Int63n(int64(delay/4 + 1)))
 		select {
 		case <-ctx.Done():
-			return ctx.Err()
+			if ctx.Err() == context.Canceled {
+				return ctx.Err()
+			}
+			return errors.Join(ctx.Err(), err)
 		case <-time.After(delay):
 		}
 	}
