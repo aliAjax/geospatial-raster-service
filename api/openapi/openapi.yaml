@@ -1,0 +1,17 @@
+openapi: 3.0.3
+info:
+  title: GeoRaster Processing Service
+  version: 1.0.0
+paths:
+  /healthz: {get: {responses: {'200': {description: OK}}}}
+  /api/v1/datasets:
+    get: {responses: {'200': {description: Dataset list}}}
+    post: {requestBody: {required: true}, responses: {'201': {description: Created}}}
+  /api/v1/datasets/{id}/inspect:
+    post: {responses: {'200': {description: TIFF inspection}}}
+  /api/v1/jobs:
+    get: {responses: {'200': {description: Job list}}}
+    post: {responses: {'201': {description: Created}}}
+  /api/v1/jobs/{id}/start: {post: {responses: {'200': {description: Started}}}}
+  /api/v1/crs: {get: {responses: {'200': {description: CRS list}}}, post: {responses: {'200': {description: Transform result}}}}
+  /api/v1/geometry/validate: {post: {responses: {'200': {description: Validation result}}}}
