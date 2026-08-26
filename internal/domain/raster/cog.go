@@ -23,8 +23,7 @@ func ValidateCOG(data []byte) COGReport {
 	var order binary.ByteOrder = binary.BigEndian
 	if data[0] == 'I' && data[1] == 'I' {
 		order = binary.LittleEndian
-	}
-	if data[0] != 'I' {
+	} else if data[0] != 'M' || data[1] != 'M' {
 		r.Errors = append(r.Errors, "invalid byte order")
 		return r
 	}
@@ -43,7 +42,7 @@ func ValidateCOG(data []byte) COGReport {
 	return r
 }
 func CheckOffset(off, size, total uint64) error {
-	if off >= total || size > total-off {
+	if off > total || size > total-off {
 		return fmt.Errorf("offset range exceeds object")
 	}
 	return nil

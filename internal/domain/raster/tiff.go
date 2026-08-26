@@ -19,7 +19,11 @@ type TIFFInfo struct {
 	NoData                *float64
 }
 
-const maxIFDEntries = 4096
+const (
+	maxIFDEntries  = 4096
+	maxImageDim    = 1 << 32 // 2^32 pixels per side
+	maxImagePixels = 1 << 40 // 2^40 total pixels
+)
 
 func ParseTIFF(data []byte, maxBytes uint64) (TIFFInfo, error) {
 	if uint64(len(data)) > maxBytes {
@@ -56,8 +60,12 @@ func ParseTIFF(data []byte, maxBytes uint64) (TIFFInfo, error) {
 	if err := parseIFD(data, order, &info); err != nil {
 		return TIFFInfo{}, err
 	}
-	_ = info.Width
-	_ = info.Height
+	if info.Width == 0 || info.Height == 0 {
+		return TIFFInfo{}, fmt.Errorf("%w: missing width or height", ErrUnsafeTIFF)
+	}
+	if info.Width > maxImageDim || info.Height > maxImageDim || info.Width*info.Height > maxImagePixels {
+		return TIFFInfo{}, fmt.Errorf("%w: dimensions too large", ErrResourceLimit)
+	}
 	if info.TileWidth == 0 {
 		info.TileWidth = 256
 	}
@@ -96,7 +104,7 @@ func parseIFD(data []byte, order binary.ByteOrder, info *TIFFInfo) error {
 			off += 20
 		}
 	} else {
-		if off+2 >= uint64(len(data)) {
+		if off+2 > uint64(len(data)) {
 			return ErrUnsafeTIFF
 		}
 		info.Entries = uint64(order.Uint16(data[off:]))
@@ -124,10 +132,10 @@ func applyTag(tag, typ uint16, count uint64, inline, data []byte, order binary.B
 		if count != 1 {
 			return 0, false
 		}
-		if typ == 3 {
+		if typ == 3 && len(inline) >= 2 {
 			return uint64(order.Uint16(inline)), true
 		}
-		if typ == 4 {
+		if typ == 4 && len(inline) >= 4 {
 			return uint64(order.Uint32(inline)), true
 		}
 		if typ == 16 && len(inline) >= 8 {
