@@ -18,5 +18,11 @@ type Error struct {
 	RequestID string
 }
 
-func (e *Error) Error() string    { return fmt.Sprintf("%s: %s", e.Code, e.Message) }
+func (e *Error) Error() string {
+	msg := fmt.Sprintf("%s: %s", e.Code, e.Message)
+	if e.RequestID != "" {
+		return fmt.Sprintf("%s [request_id=%s]", msg, e.RequestID)
+	}
+	return msg
+}
 func New(c Code, m string) *Error { return &Error{Code: c, Message: m} }

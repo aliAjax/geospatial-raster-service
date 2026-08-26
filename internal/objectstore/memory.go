@@ -2,7 +2,6 @@ package objectstore
 
 import (
 	"context"
-	"fmt"
 	"io"
 	"sync"
 )
@@ -19,7 +18,7 @@ func (s *Store) Put(ctx context.Context, key string, r io.Reader) error {
 		return err
 	}
 	if len(b) == 0 {
-		return fmt.Errorf("empty object")
+		return wrapErr(ctx, ErrEmptyObject, key)
 	}
 	s.mu.Lock()
 	s.objects[key] = append([]byte(nil), b...)
@@ -31,7 +30,7 @@ func (s *Store) Get(ctx context.Context, key string) ([]byte, error) {
 	defer s.mu.RUnlock()
 	b, ok := s.objects[key]
 	if !ok {
-		return nil, fmt.Errorf("object not found")
+		return nil, wrapErr(ctx, ErrObjectNotFound, key)
 	}
 	return append([]byte(nil), b...), nil
 }

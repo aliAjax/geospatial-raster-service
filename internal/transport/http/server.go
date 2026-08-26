@@ -8,6 +8,7 @@ import (
 	"example.com/georaster/internal/application"
 	"example.com/georaster/internal/domain/job"
 	"example.com/georaster/internal/domain/raster"
+	"example.com/georaster/internal/objectstore"
 	"fmt"
 	"io"
 	"log/slog"
@@ -248,7 +249,7 @@ func requestID(next http.Handler) http.Handler {
 			id = newID()
 		}
 		w.Header().Set("X-Request-ID", id)
-		next.ServeHTTP(w, r)
+		next.ServeHTTP(w, r.WithContext(objectstore.WithRequestID(r.Context(), id)))
 	})
 }
 func newID() string {
