@@ -1,0 +1,5 @@
+services:
+  georaster:
+    build: .
+    ports: ["8080:8080"]
+    environment: ["GEORASTER_WORKERS=2"]
