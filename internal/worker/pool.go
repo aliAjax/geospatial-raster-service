@@ -70,7 +70,10 @@ func (p *Pool) run(ctx context.Context, id raster.JobID, index int) {
 		}
 		j.Version++
 	}
-	j.Status = job.Succeeded
+	if err = j.Transition(job.Succeeded); err != nil {
+		p.logger.Error("job completion transition failed", "error", err)
+		return
+	}
 	j.Progress = 1
 	if err = p.svc.Jobs.Update(ctx, j); err != nil {
 		p.logger.Error("job completion failed", "error", err)

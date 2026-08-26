@@ -23,6 +23,9 @@ func PlanRecipe(d raster.Dataset, r Recipe) (Plan, error) {
 	if err := d.Validate(); err != nil {
 		return Plan{}, err
 	}
+	if err := r.Validate(); err != nil {
+		return Plan{}, err
+	}
 	if r.MaxMemoryBytes == 0 {
 		r.MaxMemoryBytes = 256 << 20
 	}

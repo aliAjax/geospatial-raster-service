@@ -87,8 +87,11 @@ func (s *Store) UpdateJob(ctx context.Context, j job.Job) error {
 	if old.Version != j.Version {
 		return fmt.Errorf("optimistic lock conflict")
 	}
-	j.Version++
-	s.jobs[j.ID] = j
+	if err := old.ApplyUpdate(j); err != nil {
+		return err
+	}
+	old.Version++
+	s.jobs[j.ID] = old
 	return nil
 }
 func (s *Store) ListJobs(ctx context.Context, limit int, cursor string) ([]job.Job, string, error) {
