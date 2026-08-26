@@ -22,7 +22,7 @@ func Summarize(ctx context.Context, values []float64, noData *float64) (Statisti
 			default:
 			}
 		}
-		if math.IsNaN(v) || math.IsInf(v, 0) || v == *noData {
+		if math.IsNaN(v) || math.IsInf(v, 0) || (noData != nil && v == *noData) {
 			s.NoData++
 			continue
 		}
@@ -48,10 +48,11 @@ func Summarize(ctx context.Context, values []float64, noData *float64) (Statisti
 	}
 	s.StdDev = math.Sqrt(s.StdDev / float64(s.Valid))
 	sort.Float64s(valid)
-	if len(valid)%2 == 0 {
-		s.Median = valid[len(valid)/2]
+	n := len(valid)
+	if n%2 == 0 {
+		s.Median = (valid[n/2-1] + valid[n/2]) / 2
 	} else {
-		s.Median = valid[len(valid)/2]
+		s.Median = valid[n/2]
 	}
 	return s, nil
 }

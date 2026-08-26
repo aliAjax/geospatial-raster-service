@@ -15,14 +15,21 @@ func (p NoDataPolicy) IsNoData(v float64) bool {
 	if math.IsNaN(v) {
 		return true
 	}
+	if p.Value == nil {
+		return false
+	}
 	return math.Abs(v-*p.Value) <= p.Tolerance
 }
 func (p NoDataPolicy) Merge(a, b float64) float64 {
-	if p.IsNoData(a) {
-		return a
+	aND, bND := p.IsNoData(a), p.IsNoData(b)
+	if aND && bND {
+		return math.NaN()
 	}
-	if p.IsNoData(b) {
+	if aND {
 		return b
+	}
+	if bND {
+		return a
 	}
 	return (a + b) / 2
 }
