@@ -19,6 +19,28 @@ type Store struct {
 func NewStore() *Store {
 	return &Store{datasets: map[raster.DatasetID]raster.Dataset{}, jobs: map[raster.JobID]job.Job{}, artifacts: map[string]raster.Artifact{}}
 }
+
+// cloneDataset deep-copies a Dataset's reference fields (Bands slice, NoData
+// pointer) so callers cannot mutate the store's backing storage via aliasing.
+func cloneDataset(d raster.Dataset) raster.Dataset {
+	d2 := d
+	if d.Bands != nil {
+		d2.Bands = make([]raster.Band, len(d.Bands))
+		for i := range d.Bands {
+			b2 := d.Bands[i]
+			if d.Bands[i].NoData != nil {
+				v := *d.Bands[i].NoData
+				b2.NoData = &v
+			}
+			d2.Bands[i] = b2
+		}
+	}
+	if d.NoData != nil {
+		v := *d.NoData
+		d2.NoData = &v
+	}
+	return d2
+}
 func (s *Store) Create(ctx context.Context, d raster.Dataset) error {
 	if err := d.Validate(); err != nil {
 		return err
@@ -28,7 +50,7 @@ func (s *Store) Create(ctx context.Context, d raster.Dataset) error {
 	if _, ok := s.datasets[d.ID]; ok {
 		return fmt.Errorf("dataset already exists")
 	}
-	s.datasets[d.ID] = d
+	s.datasets[d.ID] = cloneDataset(d)
 	return nil
 }
 func (s *Store) Get(ctx context.Context, id raster.DatasetID) (raster.Dataset, error) {
@@ -38,14 +60,14 @@ func (s *Store) Get(ctx context.Context, id raster.DatasetID) (raster.Dataset, e
 	if !ok {
 		return raster.Dataset{}, raster.ErrDatasetMissing
 	}
-	return d, nil
+	return cloneDataset(d), nil
 }
 func (s *Store) List(ctx context.Context, limit int, cursor string) ([]raster.Dataset, string, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	a := make([]raster.Dataset, 0, len(s.datasets))
 	for _, d := range s.datasets {
-		a = append(a, d)
+		a = append(a, cloneDataset(d))
 	}
 	sort.Slice(a, func(i, j int) bool { return a[i].ID < a[j].ID })
 	if limit <= 0 || limit > 100 {
